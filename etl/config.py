@@ -25,8 +25,23 @@ RESERVES = {
     "cbBTC":   "37Jk2zkz23vkAYBT66HM2gaqJuNg2nYLsCreQAVt5MWK",
 }
 
+# Atributs de tipus 1 de D_RESERVA i D_ACTIU (PAC2, apartats 4.5 i 6.3)
+RESERVE_ROLE = {  # rol al conjunt de comparació
+    "USDC": "Lender", "USDT": "Lender", "PYUSD": "Lender", "USDG": "Lender",
+    "SOL": "Lender", "JITOSOL": "Col·lateral", "cbBTC": "Col·lateral",
+}
+ASSET_TYPE = {    # tipus d'actiu
+    "USDC": "Stablecoin", "USDT": "Stablecoin", "PYUSD": "Stablecoin", "USDG": "Stablecoin",
+    "SOL": "SOL", "JITOSOL": "LST", "cbBTC": "BTC",
+}
+# Nom que es mostra al quadre de comandament (l'API en dona un altre)
+MARKET_NAMES = {MARKET: "Main Market"}
+
 # Sèries de FRED: lletres del Tresor dels EUA a 3 mesos (prima de risc, K1.8)
 FRED_SERIES = ["DTB3"]
+FRED_META = {
+    "DTB3": ("Lletres del Tresor dels EUA a 3 mesos", "Percentatge anual", "Mercat secundari, base de descompte"),
+}
 
 # Inici de l'històric: creació del Main Market (PAC2, apartat 4.2.1)
 HISTORY_START = datetime(2023, 10, 1, tzinfo=timezone.utc)
@@ -35,6 +50,18 @@ HISTORY_START = datetime(2023, 10, 1, tzinfo=timezone.utc)
 # Carpeta on es desen les respostes originals de l'API (RNF4)
 ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR = ROOT / "data" / "raw"
+
+# --- Base de dades ---
+# Es llegeix del fitxer .env (POSTGRES_PASSWORD) o de variables d'entorn
+DB = {
+    "host": "localhost",
+    "port": 5432,
+    "dbname": "kamino",
+    "user": "kamino",
+}
+
+# Versió de l'ETL que es registra a D_CARREGA
+ETL_VERSION = "1.0"
 
 # Peticions
 TIMEOUT = 60          # segons per petició
