@@ -52,7 +52,7 @@ def main():
         print("== 3. Datamart")
         inici = datetime.now(timezone.utc)
         try:
-            carrega_key, counts = load_dw.run(conn)
+            carrega_key, counts, quality = load_dw.run(conn)
         except Exception as e:
             conn.rollback()
             log(conn, None, "datamart", inici, estat="ERROR", missatge=str(e)[:500])
@@ -60,6 +60,15 @@ def main():
         for t, n in counts.items():
             print(f"   {t:28s} {n:>8,} files")
         log(conn, carrega_key, "datamart", inici, sum(counts.values()))
+
+        print("== 4. Controls de qualitat (registres marcats, no eliminats)")
+        for regla, n in quality.items():
+            print(f"   {regla:28s} {n:>8,}")
+        with conn.cursor() as cur:
+            cur.execute("""INSERT INTO stg.etl_log (carrega_key, pas, inici_utc, fi_utc, incidencies, estat, missatge)
+                           VALUES (%s, 'qualitat', now(), now(), %s, 'OK', %s)""",
+                        (carrega_key, sum(quality.values()), str(quality)))
+        conn.commit()
 
     print(f"Fet en {time.time() - t0:.0f} s (càrrega {carrega_key}).")
 

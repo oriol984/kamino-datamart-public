@@ -318,6 +318,75 @@ def load_external_facts(cur, carrega_key):
     return cur.rowcount
 
 
+
+# ---------------------------------------------------------------------
+# Controls de qualitat (PAC2, taula 7.2). Els registres es marquen,
+# no s'eliminen (RF4). Les taules derivades exclouen els marcats com a
+# RANG o PIC; COHERENCIA només afecta els imports en dòlars.
+# ---------------------------------------------------------------------
+
+VALID = "(indicador_qualitat NOT LIKE '%%RANG%%' AND indicador_qualitat NOT LIKE '%%PIC%%')"
+
+QUALITY_RULES = {
+    # Rang: U entre 0 i 1; APY i volums no negatius
+    "RANG": """utilitzacio < 0 OR utilitzacio > 1 OR apy_supply < 0 OR apy_borrow < 0
+               OR diposit < 0 OR prestat < 0""",
+    # Pic aïllat d'APY de borrow: 2 punts per sobre de les dues hores veïnes
+    # sense que la utilització hagi canviat (si U també puja, el pic és la
+    # reacció normal de la corba de tipus i no un error)
+    "PIC_APY": """apy_borrow - apy_anterior >= 0.02 AND apy_borrow - apy_seguent >= 0.02
+                  AND abs(utilitzacio - u_anterior) < 0.001 AND abs(utilitzacio - u_seguent) < 0.001""",
+    # Salt d'utilització (>= 5 punts) que reverteix l'hora següent (<= 1 punt)
+    "PIC_U": """abs(utilitzacio - u_anterior) >= 0.05 AND abs(u_seguent - u_anterior) <= 0.01""",
+    # Coherència: dipòsit en dòlars = unitats × preu (tolerància de l'1 %)
+    "COHERENCIA": """diposit > 0 AND abs(diposit_usd - diposit * preu_usd) > 0.01 * diposit_usd""",
+}
+
+
+def apply_quality(cur):
+    """Marca els registres de F_METRIQUES_RESERVA que no superen els controls."""
+    cur.execute("UPDATE dw.f_metriques_reserva SET indicador_qualitat = 'OK' WHERE indicador_qualitat <> 'OK'")
+    cols = ",\n".join(f"CASE WHEN {rule} THEN '{name}' END" for name, rule in QUALITY_RULES.items())
+    cur.execute(f"""
+        WITH v AS (
+            SELECT adreca_reserva, data_key, hora_key, utilitzacio, apy_supply, apy_borrow,
+                   diposit, prestat, diposit_usd, preu_usd,
+                   -- veïns només si són exactament l'hora anterior i la següent
+                   CASE WHEN instant_utc - lag(instant_utc) OVER w <= interval '1 hour 5 minutes'
+                        THEN lag(apy_borrow) OVER w END AS apy_anterior,
+                   CASE WHEN lead(instant_utc) OVER w - instant_utc <= interval '1 hour 5 minutes'
+                        THEN lead(apy_borrow) OVER w END AS apy_seguent,
+                   CASE WHEN instant_utc - lag(instant_utc) OVER w <= interval '1 hour 5 minutes'
+                        THEN lag(utilitzacio) OVER w END AS u_anterior,
+                   CASE WHEN lead(instant_utc) OVER w - instant_utc <= interval '1 hour 5 minutes'
+                        THEN lead(utilitzacio) OVER w END AS u_seguent
+            FROM dw.f_metriques_reserva
+            WINDOW w AS (PARTITION BY adreca_reserva ORDER BY instant_utc)
+        ), flags AS (
+            SELECT adreca_reserva, data_key, hora_key,
+                   concat_ws(',', {cols}) AS flag
+            FROM v
+        )
+        UPDATE dw.f_metriques_reserva f SET indicador_qualitat = flags.flag
+        FROM flags
+        WHERE flags.flag <> '' AND f.adreca_reserva = flags.adreca_reserva
+          AND f.data_key = flags.data_key AND f.hora_key = flags.hora_key
+    """)
+    counts = {}
+    for name in QUALITY_RULES:
+        cur.execute("SELECT count(*) FROM dw.f_metriques_reserva WHERE indicador_qualitat LIKE %s",
+                    (f"%{name}%",))
+        counts[name] = cur.fetchone()[0]
+    # Completitud: dies amb menys de 24 hores (sense comptar el primer dia de cada reserva)
+    cur.execute("""
+        SELECT count(*) FROM (
+            SELECT adreca_reserva, data_key, count(*) AS n,
+                   min(data_key) OVER (PARTITION BY adreca_reserva) AS primer
+            FROM dw.f_metriques_reserva GROUP BY adreca_reserva, data_key
+        ) d WHERE n < 24 AND data_key <> primer""")
+    counts["DIES_INCOMPLETS"] = cur.fetchone()[0]
+    return counts
+
 # ---------------------------------------------------------------------
 # Taules derivades (es recalculen senceres: són petites)
 # ---------------------------------------------------------------------
@@ -325,12 +394,13 @@ def load_external_facts(cur, carrega_key):
 def load_daily(cur, carrega_key):
     """F_RESERVA_DIA: agregat diari de F_METRIQUES_RESERVA."""
     cur.execute("TRUNCATE dw.f_reserva_dia")
-    cur.execute("""
+    cur.execute(f"""
         INSERT INTO dw.f_reserva_dia
         WITH h AS (
             SELECT f.*, row_number() OVER (PARTITION BY adreca_reserva, data_key
                                            ORDER BY hora_key DESC) AS darrera
             FROM dw.f_metriques_reserva f
+            WHERE {VALID}
         ), d AS (
             SELECT adreca_reserva, data_key,
                    max(reserva_key) FILTER (WHERE darrera = 1) AS reserva_key,
@@ -370,7 +440,7 @@ def load_episodes(cur, carrega_key):
     d'esgotament). Si falta una sola hora entre dues hores en tensió,
     l'episodi es considera continu (PAC2, apartat 6.4.1)."""
     cur.execute("TRUNCATE dw.f_episodi_tensio RESTART IDENTITY")
-    cur.execute("""
+    cur.execute(f"""
         INSERT INTO dw.f_episodi_tensio (adreca_reserva, reserva_key, actiu_key, mercat_key,
             data_inici_key, hora_inici_key, data_fi_key, hora_fi_key, carrega_key,
             inici_utc, fi_utc, durada_hores, hores_registrades, utilitzacio_maxima,
@@ -384,6 +454,7 @@ def load_episodes(cur, carrega_key):
                    lag(zona_key IN (3, 4)) OVER w AS anterior_en_tensio,
                    max(date_trunc('hour', instant_utc)) OVER (PARTITION BY adreca_reserva) AS darrera_hora
             FROM dw.f_metriques_reserva
+            WHERE {VALID}
             WINDOW w AS (PARTITION BY adreca_reserva ORDER BY instant_utc)
         ), g AS (
             -- Un grup nou cada vegada que canvia l'estat o hi ha un forat de més d'una hora
@@ -435,10 +506,11 @@ def run(conn):
         versions = load_reserve_scd2(cur)
         counts["dw.d_reserva (versions)"] = len(versions)
         counts["dw.f_metriques_reserva"] = load_reserve_facts(cur, carrega_key)
+        quality = apply_quality(cur)
         counts["dw.f_metriques_mercat"] = load_market_facts(cur, carrega_key)
         counts["dw.f_referencia_externa"] = load_external_facts(cur, carrega_key)
         counts["dw.f_reserva_dia"] = load_daily(cur, carrega_key)
         counts["dw.f_episodi_tensio"] = load_episodes(cur, carrega_key)
         cleanup_versions(cur, versions)
     conn.commit()
-    return carrega_key, counts
+    return carrega_key, counts, quality
