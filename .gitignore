@@ -1,0 +1,6 @@
+.env
+data/raw/*
+!data/raw/.gitkeep
+__pycache__/
+.venv/
+*.pbix.bak

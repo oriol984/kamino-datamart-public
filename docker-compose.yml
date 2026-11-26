@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:17
+    container_name: kamino_dw
+    environment:
+      POSTGRES_DB: kamino
+      POSTGRES_USER: kamino
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/init:/docker-entrypoint-initdb.d
+volumes:
+  pgdata:
