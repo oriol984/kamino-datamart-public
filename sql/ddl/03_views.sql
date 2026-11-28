@@ -38,12 +38,12 @@ WITH fi AS (
            avg(apy_supply) AS apy_supply_mitja,                                         -- K1.1
            avg(apy_borrow) AS apy_borrow_mitja,
            count(*) AS hores,
-           count(*) FILTER (WHERE zona_key IN (1, 2)) * 1.0
+           (count(*) FILTER (WHERE zona_key IN (1, 2)))::double precision
                / nullif(count(*) FILTER (WHERE zona_key > 0), 0) AS disponibilitat_retirada, -- K1.5
-           count(*) FILTER (WHERE zona_key = 1) * 1.0 / nullif(count(*), 0) AS pct_normal,  -- K2.2
-           count(*) FILTER (WHERE zona_key = 2) * 1.0 / nullif(count(*), 0) AS pct_pressio,
-           count(*) FILTER (WHERE zona_key = 3) * 1.0 / nullif(count(*), 0) AS pct_tensio,
-           count(*) FILTER (WHERE zona_key = 4) * 1.0 / nullif(count(*), 0) AS pct_esgotament,
+           (count(*) FILTER (WHERE zona_key = 1))::double precision / nullif(count(*), 0) AS pct_normal,  -- K2.2
+           (count(*) FILTER (WHERE zona_key = 2))::double precision / nullif(count(*), 0) AS pct_pressio,
+           (count(*) FILTER (WHERE zona_key = 3))::double precision / nullif(count(*), 0) AS pct_tensio,
+           (count(*) FILTER (WHERE zona_key = 4))::double precision / nullif(count(*), 0) AS pct_esgotament,
            count(*) FILTER (WHERE zona_key = 4) AS hores_esgotament,
            min(liquiditat_usd) AS liquiditat_usd_minima                                  -- K1.6
     FROM h GROUP BY dies, adreca_reserva
@@ -57,7 +57,7 @@ WITH fi AS (
 ), episodis AS (
     -- K2.4: episodis de tensió que han començat dins la finestra
     SELECT w.dies, e.adreca_reserva, count(*) AS episodis_tensio,
-           avg(e.durada_hores) AS durada_mitjana_episodi, max(e.durada_hores) AS durada_maxima_episodi
+           avg(e.durada_hores)::double precision AS durada_mitjana_episodi, max(e.durada_hores) AS durada_maxima_episodi
     FROM finestra w JOIN dw.f_episodi_tensio e ON e.inici_utc > w.inici AND e.inici_utc <= w.darrera_hora
     GROUP BY w.dies, e.adreca_reserva
 ), actual AS (

@@ -1,5 +1,8 @@
 -- =====================================================================
 -- Datamart (esquema dw): model en estrella de la PAC2, capítol 6.
+-- Les mesures es guarden com a double precision (15-16 xifres
+-- significatives): l'API dona fins a 40 xifres, però Power BI només en
+-- admet 28 i per a l'anàlisi no cal més precisió.
 -- Totes les dimensions tenen una clau subrogada i una fila -1
 -- («desconegut») per als fets que no troben el seu valor.
 -- =====================================================================
@@ -92,8 +95,8 @@ CREATE TABLE IF NOT EXISTS dw.d_reserva (
     borrow_factor          double precision,
     comissio_protocol      double precision,
     tipus_fix_host         double precision,
-    limit_diposit          numeric,                 -- en unitats de l'actiu; NULL = sense límit
-    limit_prestec          numeric,
+    limit_diposit          double precision,                 -- en unitats de l'actiu; NULL = sense límit
+    limit_prestec          double precision,
     corba_tipus            jsonb,
     u_optima               double precision,        -- Uopt
     u_tensio               double precision,        -- UT = Uopt + (1 - Uopt) / 2
@@ -115,20 +118,20 @@ CREATE TABLE IF NOT EXISTS dw.f_metriques_reserva (
     zona_key               smallint NOT NULL REFERENCES dw.d_zona,
     carrega_key            integer  NOT NULL REFERENCES dw.d_carrega,
     instant_utc            timestamptz NOT NULL, -- dimensió degenerada
-    diposit                numeric,
-    prestat                numeric,
-    liquiditat             numeric,
+    diposit                double precision,
+    prestat                double precision,
+    liquiditat             double precision,
     utilitzacio            double precision,
-    diposit_usd            numeric,
-    prestat_usd            numeric,
-    liquiditat_usd         numeric,
+    diposit_usd            double precision,
+    prestat_usd            double precision,
+    liquiditat_usd         double precision,
     apy_supply             double precision,
     apy_borrow             double precision,
-    preu_usd               numeric,
-    preu_oracle_usd        numeric,
-    exchange_rate          numeric,
-    ktokens_circulants     numeric,
-    comissions_acumulades  numeric,
+    preu_usd               double precision,
+    preu_oracle_usd        double precision,
+    exchange_rate          double precision,
+    ktokens_circulants     double precision,
+    comissions_acumulades  double precision,
     indicador_qualitat     text NOT NULL DEFAULT 'OK',
     PRIMARY KEY (adreca_reserva, data_key, hora_key)
 );
@@ -142,8 +145,8 @@ CREATE TABLE IF NOT EXISTS dw.f_metriques_mercat (
     hora_key      smallint NOT NULL REFERENCES dw.d_hora,
     carrega_key   integer  NOT NULL REFERENCES dw.d_carrega,
     instant_utc   timestamptz NOT NULL,
-    diposit_usd   numeric,
-    prestat_usd   numeric,
+    diposit_usd   double precision,
+    prestat_usd   double precision,
     obligacions   integer,
     PRIMARY KEY (mercat_key, data_key, hora_key)
 );
@@ -180,14 +183,14 @@ CREATE TABLE IF NOT EXISTS dw.f_reserva_dia (
     utilitzacio_maxima     double precision,
     apy_supply_mitja       double precision,
     apy_borrow_mitja       double precision,
-    diposit_tancament      numeric,
-    prestat_tancament      numeric,
-    diposit_usd_tancament  numeric,
-    prestat_usd_tancament  numeric,
-    liquiditat_usd_minima  numeric,
-    flux_net_diposit       numeric,   -- variació del dipòsit respecte al dia anterior (unitats)
-    flux_net_prestat       numeric,
-    preu_tancament         numeric,
+    diposit_tancament      double precision,
+    prestat_tancament      double precision,
+    diposit_usd_tancament  double precision,
+    prestat_usd_tancament  double precision,
+    liquiditat_usd_minima  double precision,
+    flux_net_diposit       double precision,   -- variació del dipòsit respecte al dia anterior (unitats)
+    flux_net_prestat       double precision,
+    preu_tancament         double precision,
     rendiment_preu         double precision,  -- preu / preu del dia anterior - 1
     PRIMARY KEY (adreca_reserva, data_key)
 );
@@ -209,7 +212,7 @@ CREATE TABLE IF NOT EXISTS dw.f_episodi_tensio (
     durada_hores           integer,                  -- de l'inici a la fi, ambdues incloses
     hores_registrades      integer,
     utilitzacio_maxima     double precision,
-    liquiditat_usd_minima  numeric,
+    liquiditat_usd_minima  double precision,
     esgotament             boolean,                  -- ha arribat a U >= 99 %
     obert                  boolean                   -- continua a la darrera hora carregada
 );

@@ -328,8 +328,10 @@ def load_external_facts(cur, carrega_key):
 VALID = "(indicador_qualitat NOT LIKE '%%RANG%%' AND indicador_qualitat NOT LIKE '%%PIC%%')"
 
 QUALITY_RULES = {
-    # Rang: U entre 0 i 1; APY i volums no negatius
-    "RANG": """utilitzacio < 0 OR utilitzacio > 1 OR apy_supply < 0 OR apy_borrow < 0
+    # Rang: U entre 0 i 1; APY i volums no negatius. Es tolera U fins a 1,01:
+    # quan una reserva s'esgota, els interessos acumulats poden fer que el
+    # deute superi lleugerament el dipòsit (p. ex. USDC el 30/10/2026)
+    "RANG": """utilitzacio < 0 OR utilitzacio > 1.01 OR apy_supply < 0 OR apy_borrow < 0
                OR diposit < 0 OR prestat < 0""",
     # Pic aïllat d'APY de borrow: 2 punts per sobre de les dues hores veïnes
     # sense que la utilització hagi canviat (si U també puja, el pic és la
