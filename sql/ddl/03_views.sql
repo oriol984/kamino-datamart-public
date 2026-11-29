@@ -6,8 +6,38 @@
 
 -- Es tornen a crear a cada execució (si canvien les columnes, CREATE OR
 -- REPLACE no n'hi ha prou)
-DROP VIEW IF EXISTS dw.v_prima_risc_diaria, dw.v_apy_realitzat, dw.v_risc_actual,
+DROP VIEW IF EXISTS dw.v_colateral, dw.v_cost_deute, dw.v_corba_vigent,
+                    dw.v_prima_risc_diaria, dw.v_apy_realitzat, dw.v_risc_actual,
                     dw.v_comparativa_reserves, dw.v_hora_valida CASCADE;
+
+-- APY de borrow que dona la corba de tipus d'una versió de la reserva per a una
+-- utilització u: interpolació lineal entre els punts de la corba (tipus anual
+-- continu), més el tipus fix del host, i capitalització contínua.
+-- Comprovació (26/11/2026): als darrers 90 dies reprodueix l'APY de borrow
+-- horari amb menys de 0,05 punts d'error en el 92-98 % de les hores de les
+-- reserves que es demanen en préstec (stablecoins i SOL).
+CREATE OR REPLACE FUNCTION dw.apy_borrow_corba(corba jsonb, u double precision, tipus_fix double precision)
+RETURNS double precision LANGUAGE sql IMMUTABLE AS $$
+    WITH p AS (
+        SELECT (e->>0)::double precision AS x, (e->>1)::double precision AS y,
+               lead((e->>0)::double precision) OVER (ORDER BY n) AS x1,
+               lead((e->>1)::double precision) OVER (ORDER BY n) AS y1
+        FROM jsonb_array_elements(corba) WITH ORDINALITY AS t(e, n)
+    )
+    SELECT exp(coalesce(
+               (SELECT y + (y1 - y) * (least(greatest(u, 0), 1) - x) / nullif(x1 - x, 0)
+                FROM p WHERE x1 IS NOT NULL AND least(greatest(u, 0), 1) BETWEEN x AND x1
+                ORDER BY x LIMIT 1), 0) + coalesce(tipus_fix, 0)) - 1
+$$;
+
+-- APY de supply corresponent (PAC2, apartat 4.3):
+-- APYsupply = exp[(ln(1 + APYborrow) - h) * U * (1 - f)] - 1
+CREATE OR REPLACE FUNCTION dw.apy_supply_corba(apy_borrow double precision, u double precision,
+                                               tipus_fix double precision, comissio double precision)
+RETURNS double precision LANGUAGE sql IMMUTABLE AS $$
+    SELECT exp((ln(1 + apy_borrow) - coalesce(tipus_fix, 0)) * least(greatest(u, 0), 1)
+               * (1 - coalesce(comissio, 0))) - 1
+$$;
 
 -- Registres horaris vàlids amb els atributs de la reserva i l'actiu
 CREATE OR REPLACE VIEW dw.v_hora_valida AS
@@ -187,3 +217,102 @@ JOIN dw.f_referencia_externa x ON x.data_key = d.data_key
 JOIN dw.d_serie s ON s.serie_key = x.serie_key AND s.codi = 'DTB3'
 WHERE a.tipus = 'Stablecoin'
 WINDOW w AS (PARTITION BY d.adreca_reserva ORDER BY d.data_key ROWS BETWEEN 29 PRECEDING AND CURRENT ROW);
+
+-- =====================================================================
+-- Vista borrower (RF8): cost del deute, relació entre tipus i utilització
+-- i paràmetres i volatilitat del col·lateral (PN7, PN8, PN9)
+-- =====================================================================
+
+-- Corba de tipus vigent de cada reserva, en una graella d'utilització de
+-- 0,5 punts, amb el punt de la utilització actual afegit (PN8)
+CREATE OR REPLACE VIEW dw.v_corba_vigent AS
+WITH ultima AS (
+    SELECT DISTINCT ON (adreca_reserva) adreca_reserva, utilitzacio
+    FROM dw.v_hora_valida ORDER BY adreca_reserva, instant_utc DESC
+), punts AS (
+    SELECT r.reserva_key, r.adreca, g.i / 200.0 AS u, false AS es_actual
+    FROM dw.d_reserva r CROSS JOIN generate_series(0, 200) AS g(i)
+    WHERE r.es_vigent AND r.reserva_key > 0
+    UNION ALL
+    SELECT r.reserva_key, r.adreca, least(u.utilitzacio, 1), true
+    FROM dw.d_reserva r JOIN ultima u ON u.adreca_reserva = r.adreca
+    WHERE r.es_vigent AND r.reserva_key > 0
+), corba AS (
+    SELECT p.reserva_key, p.adreca AS adreca_reserva, r.simbol, r.rol_comparativa,
+           p.u AS utilitzacio, p.es_actual,
+           dw.apy_borrow_corba(r.corba_tipus, p.u, r.tipus_fix_host) AS apy_borrow,
+           r.tipus_fix_host, r.comissio_protocol, r.u_optima, r.u_tensio
+    FROM punts p JOIN dw.d_reserva r USING (reserva_key)
+)
+SELECT reserva_key, adreca_reserva, simbol, rol_comparativa, utilitzacio, es_actual,
+       apy_borrow,
+       dw.apy_supply_corba(apy_borrow, utilitzacio, tipus_fix_host, comissio_protocol) AS apy_supply,
+       CASE WHEN es_actual THEN apy_borrow END AS apy_borrow_actual,
+       CASE WHEN utilitzacio <= u_optima THEN 'Normal'
+            WHEN utilitzacio <= u_tensio THEN 'Pressió'
+            WHEN utilitzacio < 0.99      THEN 'Tensió'
+            ELSE 'Esgotament' END AS zona
+FROM corba;
+
+-- Cost del deute de cada reserva que es demana en préstec (PN7, PN8):
+-- APY actual i mitjà de 30 dies, APY als llindars de la corba vigent i
+-- sensibilitat del cost a una pujada de 5 punts d'utilització
+CREATE OR REPLACE VIEW dw.v_cost_deute AS
+WITH ultima AS (
+    SELECT DISTINCT ON (adreca_reserva) *
+    FROM dw.v_hora_valida ORDER BY adreca_reserva, instant_utc DESC
+), mitjana AS (
+    SELECT v.adreca_reserva, avg(v.apy_borrow) AS apy_borrow_30d, avg(v.apy_supply) AS apy_supply_30d
+    FROM dw.v_hora_valida v JOIN ultima u USING (adreca_reserva)
+    WHERE v.instant_utc > u.instant_utc - interval '30 days'
+    GROUP BY v.adreca_reserva
+)
+SELECT u.adreca_reserva, u.simbol, u.tipus_actiu, u.instant_utc AS darrera_hora,
+       u.utilitzacio, z.nom AS zona_actual, z.color AS color_zona,
+       u.apy_borrow AS apy_borrow_actual,
+       m.apy_borrow_30d,
+       u.apy_borrow - u.apy_supply AS spread_actual,                                   -- K1.4
+       dw.apy_borrow_corba(r.corba_tipus, r.u_optima, r.tipus_fix_host) AS apy_borrow_u_optima,
+       dw.apy_borrow_corba(r.corba_tipus, r.u_tensio, r.tipus_fix_host) AS apy_borrow_u_tensio,
+       dw.apy_borrow_corba(r.corba_tipus, 1, r.tipus_fix_host)          AS apy_borrow_maxim,
+       dw.apy_borrow_corba(r.corba_tipus, least(u.utilitzacio + 0.05, 1), r.tipus_fix_host)
+         - dw.apy_borrow_corba(r.corba_tipus, u.utilitzacio, r.tipus_fix_host) AS sensibilitat_5pp,
+       r.borrow_factor / 100.0 AS borrow_factor
+FROM ultima u
+JOIN dw.d_reserva r USING (reserva_key)
+JOIN dw.d_zona z ON z.zona_key = u.zona_key
+LEFT JOIN mitjana m USING (adreca_reserva)
+WHERE u.rol_comparativa = 'Lender';
+
+-- Col·lateral (PN9): paràmetres de liquidació vigents (K2.7), volatilitat
+-- del preu (K2.6) i marge fins a la liquidació d'una posició oberta a l'LTV
+-- màxim amb deute en stablecoins: caiguda del preu = 1 - LTV / llindar
+CREATE OR REPLACE VIEW dw.v_colateral AS
+WITH darrer_dia AS (
+    SELECT max(instant_utc)::date AS dia FROM dw.f_metriques_reserva
+), rend AS (
+    SELECT d.adreca_reserva, dd.data, ln(1 + d.rendiment_preu) AS r
+    FROM dw.f_reserva_dia d JOIN dw.d_data dd USING (data_key)
+    WHERE d.rendiment_preu > -1
+), estad AS (
+    SELECT adreca_reserva,
+           stddev_samp(r) FILTER (WHERE data > (SELECT dia FROM darrer_dia) - 30) AS volatilitat_preu_30d,
+           min(exp(r) - 1) FILTER (WHERE data > (SELECT dia FROM darrer_dia) - 365) AS pitjor_dia_365d
+    FROM rend GROUP BY adreca_reserva
+), ultima AS (
+    SELECT DISTINCT ON (adreca_reserva) adreca_reserva, simbol, rol_comparativa, tipus_actiu, preu_usd, reserva_key
+    FROM dw.v_hora_valida ORDER BY adreca_reserva, instant_utc DESC
+)
+SELECT u.adreca_reserva, u.simbol, u.rol_comparativa, u.tipus_actiu, u.preu_usd,
+       e.volatilitat_preu_30d,                                                  -- K2.6
+       e.volatilitat_preu_30d * sqrt(365) AS volatilitat_anual,
+       e.pitjor_dia_365d,
+       r.ltv_maxim, r.llindar_liquidacio,                                       -- K2.7
+       r.bonus_liquidacio_min, r.bonus_liquidacio_max,
+       1 - r.ltv_maxim / nullif(r.llindar_liquidacio, 0) AS marge_liquidacio,
+       CASE WHEN e.volatilitat_preu_30d > 0.001
+            THEN (1 - r.ltv_maxim / nullif(r.llindar_liquidacio, 0)) / e.volatilitat_preu_30d
+       END AS marge_en_desviacions
+FROM ultima u
+JOIN dw.d_reserva r USING (reserva_key)
+LEFT JOIN estad e USING (adreca_reserva);
