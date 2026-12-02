@@ -83,6 +83,12 @@ body:not(.pro) .p{display:none!important}
 .how p{margin:6px 0 0;font-size:14px;line-height:1.45;color:var(--mut)}
 .how i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
 .verdict{margin:16px 0 0;padding:14px 18px;border-left:5px solid var(--ink);background:var(--panel);border-radius:0 8px 8px 0;max-width:none}
+.idx{grid-column:1/-1}
+.idx .row{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.idx .lvl{font-weight:600;font-size:14px;padding:1px 8px;border-radius:4px;color:#fff}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) 90px 28px;gap:4px 8px;align-items:center;margin-top:10px;font-size:13px;color:var(--mut)}
+.cmp .trk{height:8px;border-radius:4px;background:var(--rule);overflow:hidden}.cmp .trk span{display:block;height:100%;background:var(--ink);border-radius:4px}
+.cmp em{font-style:normal;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
 .help{font-size:14px;color:var(--mut);margin:6px 0 0}
 #tPro th{cursor:pointer;user-select:none}
 #tPro th[aria-sort]::after{content:" ▾"}#tPro th[aria-sort=ascending]::after{content:" ▴"}
@@ -148,6 +154,18 @@ body:not(.pro) .p{display:none!important}
       <table id="tEp"></table>
     </div>
   </div>
+  <div class="grid2" id="idxBlock">
+    <div class="card">
+      <h3 id="tIdx"></h3>
+      <div class="legend"><span><i style="background:var(--s1)"></i><span data-t="idxName"></span></span><span><i style="background:var(--mut)"></i><span data-t="idxLines"></span></span></div>
+      <div class="fig short" id="fIdx"><svg></svg><div class="tip"></div></div>
+    </div>
+    <div class="card scroll">
+      <h3 data-t="idxValH"></h3>
+      <table id="tVal"></table>
+      <p class="note g" data-t="idxNote"></p>
+    </div>
+  </div>
 </div></section>
 
 <section class="band sec" id="borrower"><div class="wrap">
@@ -185,6 +203,16 @@ ca:{ mGuide:'Guia',
  vRates:(a,b)=>` Ara paga un ${a} a qui diposita i cobra un ${b} a qui demana un préstec.`,
  vCover:d=>` Si es repetissin les sortides més fortes del darrer mes, la liquiditat duraria ${d} dies.`,
  pro:['Reserva','Zona','U','Uopt','UT','Supply','Borrow','Supply mitjà','Vol. APY','Rend. ajustat','Prima','Spread','Liquiditat','Liq. %','Cobertura (d)','Episodis','Hores esgot.','+5 punts U','LTV','Llindar','Caiguda liq.','Dies vol.'],
+ idxName:'Índex de risc',idxLines:'Llindars del semàfor (33 i 66)',
+ idxT:s=>`Índex de risc de ${s} (0 = menys risc, 100 = més risc), darrers 365 dies`,
+ idxValH:'Què ha passat després de cada nivell de l\'índex (totes les reserves, des del 2023)',
+ idxNote:'L\'índex resumeix quatre mesures, cadascuna comparada amb tot l\'històric: com de prop és la utilització de la zona de tensió, quina part del dipòsit queda disponible, quants dies duraria la liquiditat davant de sortides fortes i quantes hores de tensió hi ha hagut en els darrers 30 dies. No és una predicció: la taula mostra amb quina freqüència hi ha hagut tensió després de cada nivell.',
+ lvl:{Baix:'Baix',Mitjà:'Mitjà',Alt:'Alt'},
+ idxRead:'índex de risc',idxNA:'només es calcula per a les reserves on es diposita per cobrar interès',
+ cmp:['Proximitat a la tensió','Poca liquiditat disponible','Pocs dies de cobertura','Hores de tensió (30 d)'],
+ val:['Nivell','Dies','Tensió l\'endemà','Tensió en 7 dies'],
+ vIdx:(n,l)=>` Índex de risc: ${n} sobre 100 (${l}).`,
+ proIdx:'Índex',
  doc:'Monitor de liquiditat Kamino',h1:'Monitor de liquiditat del Kamino Main Market',loading:'Carregant les dades del datamart…',
  borrowApy:'APY de borrow',supplyApy:'APY de supply',current:'situació actual',borrow:'Borrow',supply:'Supply',util:'Utilització',
  utilLines:'Uopt (discontínua) i UT (punts)',
@@ -225,6 +253,16 @@ es:{ mGuide:'Guía',
  vRates:(a,b)=>` Ahora paga un ${a} a quien deposita y cobra un ${b} a quien pide un préstamo.`,
  vCover:d=>` Si se repitieran las salidas más fuertes del último mes, la liquidez duraría ${d} días.`,
  pro:['Reserva','Zona','U','Uopt','UT','Supply','Borrow','Supply medio','Vol. APY','Rend. ajustado','Prima','Spread','Liquidez','Liq. %','Cobertura (d)','Episodios','Horas agot.','+5 puntos U','LTV','Umbral','Caída liq.','Días vol.'],
+ idxName:'Índice de riesgo',idxLines:'Umbrales del semáforo (33 y 66)',
+ idxT:s=>`Índice de riesgo de ${s} (0 = menos riesgo, 100 = más riesgo), últimos 365 días`,
+ idxValH:'Qué ha pasado después de cada nivel del índice (todas las reservas, desde 2023)',
+ idxNote:'El índice resume cuatro medidas, cada una comparada con todo el histórico: lo cerca que está la utilización de la zona de tensión, qué parte del depósito queda disponible, cuántos días duraría la liquidez ante salidas fuertes y cuántas horas de tensión ha habido en los últimos 30 días. No es una predicción: la tabla muestra con qué frecuencia ha habido tensión después de cada nivel.',
+ lvl:{Baix:'Bajo',Mitjà:'Medio',Alt:'Alto'},
+ idxRead:'índice de riesgo',idxNA:'solo se calcula para las reservas donde se deposita para cobrar interés',
+ cmp:['Proximidad a la tensión','Poca liquidez disponible','Pocos días de cobertura','Horas de tensión (30 d)'],
+ val:['Nivel','Días','Tensión al día siguiente','Tensión en 7 días'],
+ vIdx:(n,l)=>` Índice de riesgo: ${n} sobre 100 (${l}).`,
+ proIdx:'Índice',
  doc:'Monitor de liquidez Kamino',h1:'Monitor de liquidez del Kamino Main Market',loading:'Cargando los datos del datamart…',
  borrowApy:'APY de borrow',supplyApy:'APY de supply',current:'situación actual',borrow:'Borrow',supply:'Supply',util:'Utilización',
  utilLines:'Uopt (discontinua) y UT (puntos)',
@@ -265,6 +303,16 @@ en:{ mGuide:'Guide',
  vRates:(a,b)=>` It currently pays depositors ${a} and charges borrowers ${b}.`,
  vCover:d=>` If the heaviest outflows of the last month repeated, liquidity would last ${d} days.`,
  pro:['Reserve','Zone','U','Uopt','UT','Supply','Borrow','Avg supply','APY vol.','Risk-adj.','Premium','Spread','Liquidity','Liq. %','Cover (d)','Episodes','Exh. hours','+5 pts U','LTV','Threshold','Liq. drop','Vol. days'],
+ idxName:'Risk index',idxLines:'Traffic-light thresholds (33 and 66)',
+ idxT:s=>`${s} risk index (0 = least risk, 100 = most risk), last 365 days`,
+ idxValH:'What happened after each index level (all reserves, since 2023)',
+ idxNote:'The index summarises four measures, each compared with the full history: how close utilization is to the stress zone, what share of deposits is still available, how many days liquidity would last under heavy outflows, and how many stress hours there were in the last 30 days. It is not a forecast: the table shows how often stress followed each level.',
+ lvl:{Baix:'Low',Mitjà:'Medium',Alt:'High'},
+ idxRead:'risk index',idxNA:'only calculated for reserves where people deposit to earn interest',
+ cmp:['Proximity to stress','Little liquidity available','Few days of cover','Stress hours (30 d)'],
+ val:['Level','Days','Stress next day','Stress within 7 days'],
+ vIdx:(n,l)=>` Risk index: ${n} out of 100 (${l}).`,
+ proIdx:'Index',
  doc:'Kamino liquidity monitor',h1:'Kamino Main Market liquidity monitor',loading:'Loading data from the datamart…',
  borrowApy:'Borrow APY',supplyApy:'Supply APY',current:'current position',borrow:'Borrow',supply:'Supply',util:'Utilization',
  utilLines:'Uopt (dashed) and UT (dotted)',
@@ -296,6 +344,7 @@ en:{ mGuide:'Guide',
  err:'Could not load the data (data/dades.json). Run web/export.py and serve the folder with a web server.'}};
 const LOC={ca:'ca-ES',es:'es-ES',en:'en-GB'};
 const Z={Normal:'var(--z1)','Pressió':'var(--z2)','Tensió':'var(--z3)',Esgotament:'var(--z4)'};
+const LC={Baix:'var(--z1)','Mitjà':'var(--z2)',Alt:'var(--z4)'};
 const SC={USDC:'var(--s1)',USDT:'var(--s2)',PYUSD:'var(--s3)',USDG:'var(--s4)'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let lang='ca';
@@ -320,7 +369,7 @@ function chart(el,cfg){
     const X=cfg.x.map(v=>cfg.xType==='date'?Date.parse(v):v);
     const x0=Math.min(...X),x1=Math.max(...X);
     let ys=[];cfg.series.forEach(s=>s.y.forEach(v=>v!=null&&ys.push(v)));
-    let y0=Math.min(0,...ys),y1=Math.max(...ys);if(cfg.yMax)y1=Math.min(y1,cfg.yMax);
+    let y0=Math.min(0,...ys),y1=Math.max(...ys);if(cfg.yMax)y1=Math.min(y1,cfg.yMax);if(cfg.yTop)y1=cfg.yTop;
     const step=nice((y1-y0)/4);y0=Math.floor(y0/step)*step;y1=Math.ceil(y1/step)*step||step;
     const sx=v=>m.l+(v-x0)/(x1-x0)*(W-m.l-m.r),sy=v=>m.t+(1-(v-y0)/(y1-y0))*(H-m.t-m.b);
     let h='';
@@ -371,9 +420,11 @@ function hero(){
     series:[{name:T.borrowApy,color:'var(--s2)',y:c.punts.map(p=>p[1])},{name:T.supplyApy,color:'var(--s1)',y:c.punts.map(p=>p[2])}],
     ribbon:[{a:0,b:res.u_optima,c:'var(--z1)',n:zn('Normal')},{a:res.u_optima,b:res.u_tensio,c:'var(--z2)',n:zn('Pressió')},{a:res.u_tensio,b:.99,c:'var(--z3)',n:zn('Tensió')},{a:.99,b:1,c:'var(--z4)',n:''}],
     point:c.actual&&{x:c.actual[0],y:c.actual[1],label:T.now+pct(c.actual[0],1)}});
-  const z=r.zona_actual,R=T.reads;
+  const z=r.zona_actual,R=T.reads,ix=(D.index?D.index.actual:[]).find(x=>x.simbol===sel);
   document.getElementById('lectures').innerHTML=[
     `<div class="read zone" style="background:${Z[z]};${ink(z)}"><b>${esc(zn(z))}</b><span>${esc(T.zoneSub(pct(res.u_optima,1),pct(res.u_tensio,1)))}</span></div>`,
+    ix?`<div class="read idx"><div class="row"><b>${num(ix.index_risc,0)}<small style="font-size:16px;font-weight:500;color:var(--mut)"> / 100</small></b><span class="lvl" style="background:${LC[ix.nivell_risc]};${ix.nivell_risc==='Mitjà'?'color:#0b0d0f':''}">${esc(T.lvl[ix.nivell_risc])}</span><span>${esc(T.idxRead)}</span></div><div class="cmp">${[ix.c_proximitat,ix.c_liquiditat,ix.c_cobertura,ix.c_hores_tensio].map((v,i)=>`<span>${esc(T.cmp[i])}</span><div class="trk"><span style="width:${Math.max(v,2)}%"></span></div><em>${num(v,0)}</em>`).join('')}</div></div>`
+      :`<div class="read idx"><div class="row"><b>–</b><span>${esc(T.idxRead)}: ${esc(T.idxNA)}</span></div></div>`,
     `<div class="read"><b>${pct(r.utilitzacio,1)}</b><span>${esc(R[0])}</span></div>`,
     `<div class="read"><b>${usd(r.liquiditat_usd)}</b><span>${esc(R[1](pct(r.liquiditat_pct,1)))}</span></div>`,
     `<div class="read"><b>${pct(c.actual?c.actual[2]:null)}</b><span>${esc(R[2])}</span></div>`,
@@ -386,20 +437,23 @@ function verdict(){
   let t=(T.vz[r.zona_actual]||(s=>s))(sel);
   if(c&&c.actual)t+=T.vRates(pct(c.actual[2]),pct(c.actual[1]));
   t+=T.vCover(r.dies_cobertura==null?'> 30':num(r.dies_cobertura,1));
+  const ix=(D.index?D.index.actual:[]).find(x=>x.simbol===sel);if(ix)t+=T.vIdx(num(ix.index_risc,0),T.lvl[ix.nivell_risc].toLowerCase());
   const v=document.getElementById('verdict');v.textContent=t;v.style.borderLeftColor=Z[r.zona_actual]||'var(--ink)';
 }
 function pro(){
   document.getElementById('finPro').innerHTML=[7,30,90].map(n=>`<button aria-pressed="${n===fin}" data-f="${n}">${n} ${esc(T.days)}</button>`).join('');
   const by=(a,k)=>Object.fromEntries(a.map(r=>[r.simbol,r]));
   const R=by(D.risc),C=by(D.comparativa.filter(r=>r.finestra_dies===fin)),K=by(D.cost),L=by(D.colateral);
-  const cols=[['simbol',null],['zona',null],['u',1],['uo',1],['ut',1],['s',2],['b',2],['sm',2],['va',2],['ra','n2'],['pr',2],['sp',2],['lq','usd'],['lp',1],['dc','n1'],['ep','n0'],['he','n0'],['s5',2],['ltv',0],['ll',0],['ml',2],['md','n1']];
+  const X=Object.fromEntries((D.index?D.index.actual:[]).map(r=>[r.simbol,r]));
+  const cols=[['simbol',null],['zona',null],['ix','n0'],['u',1],['uo',1],['ut',1],['s',2],['b',2],['sm',2],['va',2],['ra','n2'],['pr',2],['sp',2],['lq','usd'],['lp',1],['dc','n1'],['ep','n0'],['he','n0'],['s5',2],['ltv',0],['ll',0],['ml',2],['md','n1']];
+  const HP=[T.pro[0],T.pro[1],T.proIdx,...T.pro.slice(2)];
   const zo={Normal:1,'Pressió':2,'Tensió':3,Esgotament:4};
   let rows=D.reserves.map(x=>{const s=x.simbol,r=R[s]||{},c=C[s]||{},k=K[s]||{},l=L[s]||{},a=(D.corba[s]||{}).actual;
-    return{simbol:s,zona:r.zona_actual,u:r.utilitzacio,uo:r.u_optima,ut:r.u_tensio,s:a?a[2]:null,b:a?a[1]:null,sm:c.apy_supply_mitja,va:c.volatilitat_apy,ra:c.rendiment_ajustat_risc,pr:c.prima_risc_defi,sp:c.spread,lq:r.liquiditat_usd,lp:r.liquiditat_pct,dc:r.dies_cobertura,ep:c.episodis_tensio,he:c.hores_esgotament,s5:k.sensibilitat_5pp,ltv:r.ltv_maxim,ll:r.llindar_liquidacio,ml:l.marge_liquidacio,md:l.marge_en_desviacions}});
+    return{simbol:s,zona:r.zona_actual,ix:(X[s]||{}).index_risc,u:r.utilitzacio,uo:r.u_optima,ut:r.u_tensio,s:a?a[2]:null,b:a?a[1]:null,sm:c.apy_supply_mitja,va:c.volatilitat_apy,ra:c.rendiment_ajustat_risc,pr:c.prima_risc_defi,sp:c.spread,lq:r.liquiditat_usd,lp:r.liquiditat_pct,dc:r.dies_cobertura,ep:c.episodis_tensio,he:c.hores_esgotament,s5:k.sensibilitat_5pp,ltv:r.ltv_maxim,ll:r.llindar_liquidacio,ml:l.marge_liquidacio,md:l.marge_en_desviacions}});
   const val=r=>ps.k==='zona'?zo[r.zona]:r[ps.k];
   rows.sort((a,b)=>{const x=val(a),y=val(b);if(x==null)return 1;if(y==null)return-1;return(typeof x==='string'?x.localeCompare(y):x-y)*ps.d});
   const f=(v,t)=>v==null?'–':t==='usd'?usd(v):t==='n0'?num(v):t==='n1'?num(v,1):t==='n2'?num(v,2):pct(v,t);
-  document.getElementById('tPro').innerHTML='<thead><tr>'+cols.map(([k],i)=>`<th data-k="${k}"${ps.k===k?` aria-sort="${ps.d>0?'ascending':'descending'}"`:''}>${esc(T.pro[i])}</th>`).join('')+'</tr></thead><tbody>'+
+  document.getElementById('tPro').innerHTML='<thead><tr>'+cols.map(([k],i)=>`<th data-k="${k}"${ps.k===k?` aria-sort="${ps.d>0?'ascending':'descending'}"`:''}>${esc(HP[i])}</th>`).join('')+'</tr></thead><tbody>'+
     rows.map(r=>`<tr class="${r.simbol===sel?'sel':''}">`+cols.map(([k,t])=>k==='simbol'?`<td><b>${esc(r.simbol)}</b></td>`:k==='zona'?`<td><span class="pill" style="background:${Z[r.zona]};${ink(r.zona)}">${esc(zn(r.zona))}</span></td>`:`<td>${f(r[k],t)}</td>`).join('')+'</tr>').join('')+'</tbody>';
 }
 function comparativa(){
@@ -420,6 +474,14 @@ function risc(){
   const d=D.diari[sel];document.getElementById('tRisc').textContent=T.riscT(sel);
   chart(document.getElementById('fUtil'),{x:d.data,xType:'date',yFmt:yp,yMax:1.01,series:[
     {name:T.util,color:'var(--s1)',y:d.u},{name:'Uopt',color:'var(--mut)',y:d.uo,dash:'6 4',width:1.5},{name:'UT',color:'var(--mut)',y:d.ut,dash:'2 3',width:1.5}]});
+  const S=D.index&&D.index.serie[sel],blk=document.getElementById('idxBlock');blk.style.display=D.index?'':'none';
+  if(D.index){
+    document.getElementById('tIdx').textContent=T.idxT(sel);
+    const fI=document.getElementById('fIdx');
+    if(S)chart(fI,{x:S.data,xType:'date',yFmt:v=>num(v,0),yTop:100,series:[{name:T.idxName,color:'var(--s1)',y:S.i},{name:'33',color:'var(--mut)',y:S.i.map(()=>33),dash:'4 4',width:1.2},{name:'66',color:'var(--mut)',y:S.i.map(()=>66),dash:'4 4',width:1.2}]});
+    else{if(fI._ro)fI._ro.disconnect();fI.querySelector('svg').innerHTML=`<text x="12" y="28" font-size="14" fill="var(--mut)">${esc(T.idxNA)}</text>`}
+    document.getElementById('tVal').innerHTML=thead(T.val)+'<tbody>'+D.index.validacio.map(v=>`<tr><td><span class="pill" style="background:${LC[v.nivell_risc]};${v.nivell_risc==='Mitjà'?'color:#0b0d0f':''}">${esc(T.lvl[v.nivell_risc])}</span></td><td>${num(v.dies)} (${pct(v.pct_dies,0)})</td><td>${pct(v.prob_tensio_dema,1)}</td><td>${pct(v.prob_tensio_7d,1)}</td></tr>`).join('')+'</tbody>';
+  }
   const ep=D.episodis.filter(e=>e.simbol===sel);
   document.getElementById('tEpis').textContent=T.episT(sel,ep.length);
   document.getElementById('tEp').innerHTML=ep.length?thead(T.ep)+'<tbody>'+

@@ -6,7 +6,8 @@
 
 -- Es tornen a crear a cada execució (si canvien les columnes, CREATE OR
 -- REPLACE no n'hi ha prou)
-DROP VIEW IF EXISTS dw.v_colateral, dw.v_cost_deute, dw.v_corba_vigent,
+DROP VIEW IF EXISTS dw.v_index_risc_validacio, dw.v_index_risc_actual, dw.v_index_risc_diari,
+                    dw.v_colateral, dw.v_cost_deute, dw.v_corba_vigent,
                     dw.v_prima_risc_diaria, dw.v_apy_realitzat, dw.v_risc_actual,
                     dw.v_comparativa_reserves, dw.v_hora_valida CASCADE;
 
@@ -316,3 +317,96 @@ SELECT u.adreca_reserva, u.simbol, u.rol_comparativa, u.tipus_actiu, u.preu_usd,
 FROM ultima u
 JOIN dw.d_reserva r USING (reserva_key)
 LEFT JOIN estad e USING (adreca_reserva);
+
+-- =====================================================================
+-- Índex de risc (K2.8; PAC2, apartat 3.3.3)
+-- Un valor de 0 a 100 per reserva i dia (100 = més risc), mitjana de
+-- quatre components amb el mateix pes. Cada component és el percentil
+-- del seu valor sobre tot l'històric de les reserves per a lenders:
+--   1. proximitat a la tensió: posició de U entre Uopt i UT
+--   2. liquiditat relativa (L/S), invertida
+--   3. dies de cobertura, invertits
+--   4. hores amb U > UT en els darrers 30 dies
+-- Semàfor: verd per sota de 33, groc fins a 66 i vermell per sobre.
+-- Es calcula per dia perquè dos components són finestres de 30 dies.
+-- =====================================================================
+CREATE OR REPLACE VIEW dw.v_index_risc_diari AS
+WITH dia AS (
+    SELECT d.adreca_reserva, r.simbol, dd.data, d.data_key, d.reserva_key,
+           d.utilitzacio_mitjana,
+           (d.utilitzacio_mitjana - r.u_optima) / nullif(r.u_tensio - r.u_optima, 0) AS proximitat_tensio,
+           (d.diposit_tancament - d.prestat_tancament) / nullif(d.diposit_tancament, 0) AS liquiditat_relativa,
+           d.diposit_tancament - d.prestat_tancament AS liquiditat,
+           greatest(-d.flux_net_diposit, 0) AS sortida_neta,
+           d.hores_tensio + d.hores_esgotament AS hores_sobre_ut
+    FROM dw.f_reserva_dia d
+    JOIN dw.d_reserva r USING (reserva_key)
+    JOIN dw.d_data dd USING (data_key)
+    WHERE r.rol_comparativa = 'Lender'
+), finestra AS (
+    -- finestra dels 30 dies anteriors (inclòs el mateix dia)
+    SELECT a.adreca_reserva, a.data,
+           count(*) AS dies,
+           percentile_cont(0.95) WITHIN GROUP (ORDER BY b.sortida_neta) AS sortida_p95,
+           sum(b.hores_sobre_ut) AS hores_tensio_30d
+    FROM dia a
+    JOIN dia b ON b.adreca_reserva = a.adreca_reserva
+              AND b.data BETWEEN a.data - 29 AND a.data
+    GROUP BY a.adreca_reserva, a.data
+), base AS (
+    SELECT d.*, f.hores_tensio_30d,
+           CASE WHEN f.sortida_p95 > 0 THEN d.liquiditat / f.sortida_p95 END AS dies_cobertura
+    FROM dia d
+    JOIN finestra f USING (adreca_reserva, data)
+    WHERE f.dies >= 10
+      AND d.proximitat_tensio IS NOT NULL AND d.liquiditat_relativa IS NOT NULL
+), pct AS (
+    SELECT b.*,
+           100 * percent_rank() OVER (ORDER BY proximitat_tensio)                  AS c_proximitat,
+           100 * (1 - percent_rank() OVER (ORDER BY liquiditat_relativa))          AS c_liquiditat,
+           -- sense sortides netes en 30 dies: cobertura màxima (risc mínim)
+           100 * (1 - percent_rank() OVER (ORDER BY dies_cobertura NULLS LAST))    AS c_cobertura,
+           100 * percent_rank() OVER (ORDER BY hores_tensio_30d)                   AS c_hores_tensio
+    FROM base b
+)
+SELECT adreca_reserva, simbol, data, data_key, reserva_key,
+       utilitzacio_mitjana, proximitat_tensio, liquiditat_relativa, dies_cobertura, hores_tensio_30d,
+       c_proximitat, c_liquiditat, c_cobertura, c_hores_tensio,
+       (c_proximitat + c_liquiditat + c_cobertura + c_hores_tensio) / 4 AS index_risc,
+       CASE WHEN (c_proximitat + c_liquiditat + c_cobertura + c_hores_tensio) / 4 < 33 THEN 'Baix'
+            WHEN (c_proximitat + c_liquiditat + c_cobertura + c_hores_tensio) / 4 < 66 THEN 'Mitjà'
+            ELSE 'Alt' END AS nivell_risc,
+       CASE WHEN (c_proximitat + c_liquiditat + c_cobertura + c_hores_tensio) / 4 < 33 THEN '#2E7D32'
+            WHEN (c_proximitat + c_liquiditat + c_cobertura + c_hores_tensio) / 4 < 66 THEN '#F9A825'
+            ELSE '#C62828' END AS color_risc,
+       hores_sobre_ut
+FROM pct;
+
+-- Índex de risc del darrer dia de cada reserva (semàfor de la vista de risc)
+CREATE OR REPLACE VIEW dw.v_index_risc_actual AS
+SELECT DISTINCT ON (adreca_reserva) *
+FROM dw.v_index_risc_diari
+ORDER BY adreca_reserva, data DESC;
+
+-- Validació de l'índex: per a cada nivell del semàfor, amb quina freqüència
+-- hi ha hagut hores amb U > UT l'endemà i en els 7 dies següents
+CREATE OR REPLACE VIEW dw.v_index_risc_validacio AS
+WITH f AS (
+    SELECT i.nivell_risc, i.index_risc,
+           lead(i.hores_sobre_ut) OVER w AS hores_dema,
+           sum(i.hores_sobre_ut) OVER (PARTITION BY i.adreca_reserva ORDER BY i.data
+                                       ROWS BETWEEN 1 FOLLOWING AND 7 FOLLOWING) AS hores_7d,
+           count(*) OVER (PARTITION BY i.adreca_reserva ORDER BY i.data
+                          ROWS BETWEEN 1 FOLLOWING AND 7 FOLLOWING) AS dies_7d
+    FROM dw.v_index_risc_diari i
+    WINDOW w AS (PARTITION BY i.adreca_reserva ORDER BY i.data)
+)
+SELECT nivell_risc,
+       min(index_risc) AS index_minim, max(index_risc) AS index_maxim,
+       count(*) AS dies,
+       count(*)::double precision / sum(count(*)) OVER () AS pct_dies,
+       avg((hores_dema > 0)::int)::double precision AS prob_tensio_dema,
+       avg((hores_7d > 0)::int)::double precision   AS prob_tensio_7d
+FROM f
+WHERE dies_7d = 7
+GROUP BY nivell_risc;

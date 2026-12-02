@@ -120,11 +120,29 @@ def main():
             for k in s:
                 s[k].append(f[k])
 
+        # Índex de risc (K2.8): valor actual amb components, sèrie diària i validació
+        index_actual = files(cur, """
+            SELECT simbol, data, index_risc, nivell_risc, color_risc,
+                   c_proximitat, c_liquiditat, c_cobertura, c_hores_tensio,
+                   dies_cobertura, hores_tensio_30d
+            FROM dw.v_index_risc_actual ORDER BY index_risc DESC""")
+        index_serie = {}
+        for f in files(cur, """
+            SELECT simbol, data, index_risc AS i FROM dw.v_index_risc_diari
+            WHERE data > (SELECT max(instant_utc)::date FROM dw.f_metriques_reserva) - %s
+            ORDER BY simbol, data""", (DIES_HISTORIC,)):
+            s = index_serie.setdefault(f["simbol"], {"data": [], "i": []})
+            s["data"].append(f["data"]); s["i"].append(net(f["i"], 1))
+        index_validacio = files(cur, """
+            SELECT nivell_risc, dies, pct_dies, prob_tensio_dema, prob_tensio_7d
+            FROM dw.v_index_risc_validacio ORDER BY index_minim""")
+
     dades = {
         "generat": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "darrera_hora": darrera,
         "reserves": reserves, "risc": risc, "comparativa": comparativa, "cost": cost,
         "colateral": colateral, "corba": corba, "diari": diari, "episodis": episodis, "prima": prima,
+        "index": {"actual": index_actual, "serie": index_serie, "validacio": index_validacio},
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(dades, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
