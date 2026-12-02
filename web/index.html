@@ -73,32 +73,58 @@ pre,.scroll{overflow-x:auto}
 .topbar{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
 .lang{margin:0}
 .lang button{min-width:52px}
+.switches{display:flex;gap:10px;flex-wrap:wrap}
+.switches .seg{margin:0}
+body.pro .g{display:none!important}
+body:not(.pro) .p{display:none!important}
+.how{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:20px}
+.how div{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:14px 16px}
+.how b{display:block;font:600 16px/1.25 "Inter Tight",Inter,sans-serif}
+.how p{margin:6px 0 0;font-size:14px;line-height:1.45;color:var(--mut)}
+.how i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
+.verdict{margin:16px 0 0;padding:14px 18px;border-left:5px solid var(--ink);background:var(--panel);border-radius:0 8px 8px 0;max-width:none}
+.help{font-size:14px;color:var(--mut);margin:6px 0 0}
+#tPro th{cursor:pointer;user-select:none}
+#tPro th[aria-sort]::after{content:" ▾"}#tPro th[aria-sort=ascending]::after{content:" ▴"}
+#tPro td,#tPro th{padding:6px 8px;font-size:13px}
+@media(max-width:860px){.how{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.how{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
 <header class="band top"><div class="wrap">
   <div class="topbar">
     <h1 data-t="h1"></h1>
-    <div class="seg lang" id="lang" role="group" aria-label="Idioma / Language">
-      <button data-l="ca">CA</button><button data-l="es">ES</button><button data-l="en">EN</button>
+    <div class="switches">
+      <div class="seg" id="mode" role="group" aria-label="Mode"><button data-m="guia" data-t="mGuide"></button><button data-m="pro">Pro</button></div>
+      <div class="seg lang" id="lang" role="group" aria-label="Idioma / Language">
+        <button data-l="ca">CA</button><button data-l="es">ES</button><button data-l="en">EN</button>
+      </div>
     </div>
   </div>
   <p class="lead" id="conclusio" data-t="loading"></p>
+  <div class="how g" id="how"></div>
   <p class="meta" id="meta"></p>
+  <div class="p">
+    <div class="seg" id="finPro" role="group" style="margin-top:18px"></div>
+    <div class="card scroll"><table id="tPro"></table></div>
+  </div>
   <nav class="tabs" id="tabs"></nav>
   <div class="hero">
     <div class="card">
       <h3 id="tCorba"></h3>
       <div class="legend"><span><i style="background:var(--s2)"></i><span data-t="borrowApy"></span></span><span><i style="background:var(--s1)"></i><span data-t="supplyApy"></span></span><span>● <span data-t="current"></span></span></div>
       <div class="fig" id="fCorba"><svg></svg><div class="tip"></div></div>
+      <p class="help g" data-t="curveHelp"></p>
     </div>
     <div class="reads" id="lectures"></div>
   </div>
+  <p class="lead verdict g" id="verdict"></p>
 </div></header>
 
 <section class="band sec" id="lender"><div class="wrap">
   <h2 data-t="lenderH"></h2>
-  <p class="lead" data-t="lenderLead"></p>
+  <p class="lead g" data-t="lenderLead"></p>
   <div class="seg" id="finestra" role="group"></div>
   <div class="card scroll"><table id="tComp"></table></div>
   <div class="card" style="margin-top:16px">
@@ -110,7 +136,7 @@ pre,.scroll{overflow-x:auto}
 
 <section class="band sec" id="risc"><div class="wrap">
   <h2 id="tRisc"></h2>
-  <p class="lead" data-t="riscLead"></p>
+  <p class="lead g" data-t="riscLead"></p>
   <div class="grid2">
     <div class="card">
       <h3 data-t="utilH"></h3>
@@ -126,8 +152,9 @@ pre,.scroll{overflow-x:auto}
 
 <section class="band sec" id="borrower"><div class="wrap">
   <h2 data-t="borrowerH"></h2>
+  <p class="lead g" data-t="borrowerLead"></p>
   <div class="card scroll" style="margin-top:16px"><table id="tCost"></table></div>
-  <p class="note" data-t="costNote"></p>
+  <p class="note g" data-t="costNote"></p>
   <div class="grid2">
     <div class="card">
       <h3 id="tApy"></h3>
@@ -137,7 +164,7 @@ pre,.scroll{overflow-x:auto}
     <div class="card scroll">
       <h3 data-t="colH"></h3>
       <table id="tCol"></table>
-      <p class="note" data-t="colNote"></p>
+      <p class="note g" data-t="colNote"></p>
     </div>
   </div>
 </div></section>
@@ -147,7 +174,18 @@ pre,.scroll{overflow-x:auto}
 <script>
 {
 const I={
-ca:{doc:'Monitor de liquiditat Kamino',h1:'Monitor de liquiditat del Kamino Main Market',loading:'Carregant les dades del datamart…',
+ca:{ mGuide:'Guia',
+ how:[['Utilització (U)','Part dels dipòsits que està prestada. Si U és del 90 %, de cada 100 $ dipositats només en queden 10 per retirar.'],
+  ['Zones de liquiditat','<i style="background:var(--z1)"></i>Normal: es pot retirar sense problemes. <i style="background:var(--z2)"></i>Pressió: U ha passat el punt òptim (Uopt) i el tipus s\'accelera. <i style="background:var(--z3)"></i>Tensió: queda poca liquiditat. <i style="background:var(--z4)"></i>Esgotament: no es pot retirar.'],
+  ['APY de supply i de borrow','El de supply és el que cobra qui diposita; el de borrow, el que paga qui demana un préstec. Tots dos pugen quan puja la utilització, seguint la corba de tipus.'],
+  ['Col·lateral i liquidació','Per demanar un préstec cal deixar una garantia. Si el seu preu cau fins al llindar de liquidació, el protocol la ven per cobrar el deute.']],
+ curveHelp:'Com llegir-lo: l\'eix horitzontal és la utilització i el vertical, l\'interès. El punt negre és on és la reserva ara. Com més a la dreta, més car és el deute i menys liquiditat queda; a partir del colze de la corba, l\'interès es dispara.',
+ borrowerLead:'Qui demana un préstec paga l\'APY de borrow, que canvia cada hora amb la utilització. La primera taula mostra què paga avui i què pagaria si la reserva s\'omplís més; la segona, quant pot caure el preu de la garantia abans que el protocol la liquidi.',
+ vz:{Normal:s=>`${s} és en zona normal: hi ha liquiditat de sobres per retirar i l\'interès és estable.`,'Pressió':s=>`${s} és en zona de pressió: la utilització ha superat el punt òptim. Encara es pot retirar, però el cost del deute pot pujar de pressa.`,'Tensió':s=>`${s} és en zona de tensió: queda poca liquiditat i pot ser que no es pugui retirar un dipòsit gran.`,Esgotament:s=>`${s} està esgotada: pràcticament no es pot retirar fins que algú torni deute o faci un dipòsit.`},
+ vRates:(a,b)=>` Ara paga un ${a} a qui diposita i cobra un ${b} a qui demana un préstec.`,
+ vCover:d=>` Si es repetissin les sortides més fortes del darrer mes, la liquiditat duraria ${d} dies.`,
+ pro:['Reserva','Zona','U','Uopt','UT','Supply','Borrow','Supply mitjà','Vol. APY','Rend. ajustat','Prima','Spread','Liquiditat','Liq. %','Cobertura (d)','Episodis','Hores esgot.','+5 punts U','LTV','Llindar','Caiguda liq.','Dies vol.'],
+ doc:'Monitor de liquiditat Kamino',h1:'Monitor de liquiditat del Kamino Main Market',loading:'Carregant les dades del datamart…',
  borrowApy:'APY de borrow',supplyApy:'APY de supply',current:'situació actual',borrow:'Borrow',supply:'Supply',util:'Utilització',
  utilLines:'Uopt (discontínua) i UT (punts)',
  lenderH:'Per al lender: on rendeix més dipositar, tenint en compte el risc',
@@ -176,7 +214,18 @@ ca:{doc:'Monitor de liquiditat Kamino',h1:'Monitor de liquiditat del Kamino Main
  concl:(t,b,c)=>`${t.length?t.join(', ')+(t.length>1?' són les reserves':" és l'única reserva")+' fora de la zona normal':'Totes les reserves són en zona normal'}. ${b.s} és la que més ha pagat als lenders els darrers 30 dies (${b.v}). Com a col·lateral, ${c.s} es liquida amb una caiguda de només el ${c.v} si s'obre la posició a l'LTV màxim.`,
  meta:h=>`Darrera hora carregada: ${h} UTC · 7 reserves del Main Market · dades horàries des d'octubre de 2023`,
  err:"No s'han pogut carregar les dades (data/dades.json). Executa web/export.py i serveix la carpeta amb un servidor web."},
-es:{doc:'Monitor de liquidez Kamino',h1:'Monitor de liquidez del Kamino Main Market',loading:'Cargando los datos del datamart…',
+es:{ mGuide:'Guía',
+ how:[['Utilización (U)','Parte de los depósitos que está prestada. Si U es del 90 %, de cada 100 $ depositados solo quedan 10 para retirar.'],
+  ['Zonas de liquidez','<i style="background:var(--z1)"></i>Normal: se puede retirar sin problemas. <i style="background:var(--z2)"></i>Presión: U ha superado el punto óptimo (Uopt) y el tipo se acelera. <i style="background:var(--z3)"></i>Tensión: queda poca liquidez. <i style="background:var(--z4)"></i>Agotamiento: no se puede retirar.'],
+  ['APY de supply y de borrow','El de supply es lo que cobra quien deposita; el de borrow, lo que paga quien pide un préstamo. Ambos suben cuando sube la utilización, siguiendo la curva de tipos.'],
+  ['Colateral y liquidación','Para pedir un préstamo hay que dejar una garantía. Si su precio cae hasta el umbral de liquidación, el protocolo la vende para cobrar la deuda.']],
+ curveHelp:'Cómo leerlo: el eje horizontal es la utilización y el vertical, el interés. El punto negro es donde está la reserva ahora. Cuanto más a la derecha, más cara es la deuda y menos liquidez queda; a partir del codo de la curva, el interés se dispara.',
+ borrowerLead:'Quien pide un préstamo paga el APY de borrow, que cambia cada hora con la utilización. La primera tabla muestra qué paga hoy y qué pagaría si la reserva se llenara más; la segunda, cuánto puede caer el precio de la garantía antes de que el protocolo la liquide.',
+ vz:{Normal:s=>`${s} está en zona normal: hay liquidez de sobra para retirar y el interés es estable.`,'Pressió':s=>`${s} está en zona de presión: la utilización ha superado el punto óptimo. Todavía se puede retirar, pero el coste de la deuda puede subir deprisa.`,'Tensió':s=>`${s} está en zona de tensión: queda poca liquidez y puede que no se pueda retirar un depósito grande.`,Esgotament:s=>`${s} está agotada: prácticamente no se puede retirar hasta que alguien devuelva deuda o haga un depósito.`},
+ vRates:(a,b)=>` Ahora paga un ${a} a quien deposita y cobra un ${b} a quien pide un préstamo.`,
+ vCover:d=>` Si se repitieran las salidas más fuertes del último mes, la liquidez duraría ${d} días.`,
+ pro:['Reserva','Zona','U','Uopt','UT','Supply','Borrow','Supply medio','Vol. APY','Rend. ajustado','Prima','Spread','Liquidez','Liq. %','Cobertura (d)','Episodios','Horas agot.','+5 puntos U','LTV','Umbral','Caída liq.','Días vol.'],
+ doc:'Monitor de liquidez Kamino',h1:'Monitor de liquidez del Kamino Main Market',loading:'Cargando los datos del datamart…',
  borrowApy:'APY de borrow',supplyApy:'APY de supply',current:'situación actual',borrow:'Borrow',supply:'Supply',util:'Utilización',
  utilLines:'Uopt (discontinua) y UT (puntos)',
  lenderH:'Para el lender: dónde rinde más depositar, teniendo en cuenta el riesgo',
@@ -205,7 +254,18 @@ es:{doc:'Monitor de liquidez Kamino',h1:'Monitor de liquidez del Kamino Main Mar
  concl:(t,b,c)=>`${t.length?t.join(', ')+(t.length>1?' son las reservas':' es la única reserva')+' fuera de la zona normal':'Todas las reservas están en zona normal'}. ${b.s} es la que más ha pagado a los lenders en los últimos 30 días (${b.v}). Como colateral, ${c.s} se liquida con una caída de solo el ${c.v} si la posición se abre al LTV máximo.`,
  meta:h=>`Última hora cargada: ${h} UTC · 7 reservas del Main Market · datos horarios desde octubre de 2023`,
  err:'No se han podido cargar los datos (data/dades.json). Ejecuta web/export.py y sirve la carpeta con un servidor web.'},
-en:{doc:'Kamino liquidity monitor',h1:'Kamino Main Market liquidity monitor',loading:'Loading data from the datamart…',
+en:{ mGuide:'Guide',
+ how:[['Utilization (U)','The share of deposits that is lent out. At 90 % utilization, only $10 of every $100 deposited is left to withdraw.'],
+  ['Liquidity zones','<i style="background:var(--z1)"></i>Normal: withdrawals are easy. <i style="background:var(--z2)"></i>Pressure: U is past the optimal point (Uopt) and the rate accelerates. <i style="background:var(--z3)"></i>Stress: little liquidity left. <i style="background:var(--z4)"></i>Exhausted: withdrawals are not possible.'],
+  ['Supply and borrow APY','Supply APY is what depositors earn; borrow APY is what borrowers pay. Both rise with utilization, following the interest rate curve.'],
+  ['Collateral and liquidation','To borrow you must post collateral. If its price falls to the liquidation threshold, the protocol sells it to repay the debt.']],
+ curveHelp:'How to read it: the horizontal axis is utilization and the vertical axis is the interest rate. The black dot is where the reserve is now. The further right, the more expensive the debt and the less liquidity is left; past the kink in the curve, the rate shoots up.',
+ borrowerLead:'Borrowers pay the borrow APY, which changes every hour with utilization. The first table shows what they pay today and what they would pay if the reserve filled up; the second shows how far the collateral price can fall before the protocol liquidates it.',
+ vz:{Normal:s=>`${s} is in the normal zone: there is plenty of liquidity to withdraw and the rate is stable.`,'Pressió':s=>`${s} is in the pressure zone: utilization is past the optimal point. Withdrawals still work, but the cost of debt can rise quickly.`,'Tensió':s=>`${s} is in the stress zone: little liquidity is left and a large deposit may not be withdrawable.`,Esgotament:s=>`${s} is exhausted: withdrawals are practically impossible until someone repays debt or deposits.`},
+ vRates:(a,b)=>` It currently pays depositors ${a} and charges borrowers ${b}.`,
+ vCover:d=>` If the heaviest outflows of the last month repeated, liquidity would last ${d} days.`,
+ pro:['Reserve','Zone','U','Uopt','UT','Supply','Borrow','Avg supply','APY vol.','Risk-adj.','Premium','Spread','Liquidity','Liq. %','Cover (d)','Episodes','Exh. hours','+5 pts U','LTV','Threshold','Liq. drop','Vol. days'],
+ doc:'Kamino liquidity monitor',h1:'Kamino Main Market liquidity monitor',loading:'Loading data from the datamart…',
  borrowApy:'Borrow APY',supplyApy:'Supply APY',current:'current position',borrow:'Borrow',supply:'Supply',util:'Utilization',
  utilLines:'Uopt (dashed) and UT (dotted)',
  lenderH:'For lenders: where deposits earn most, once risk is taken into account',
@@ -248,7 +308,8 @@ const usd=v=>v==null?'–':(Math.abs(v)>=1e6?nf(1).format(v/1e6)+' M$':nf(0).for
 const dataTxt=t=>{const d=new Date(t);return lang==='en'?`${d.getUTCDate()} ${T.months[d.getUTCMonth()]} ${d.getUTCFullYear()}`:`${d.getUTCDate()} ${T.months[d.getUTCMonth()]} ${d.getUTCFullYear()}`};
 const zn=z=>T.zones[z]||z;
 const ink=z=>z==='Pressió'?'color:#0b0d0f':'';
-let D,sel='USDC',fin=30;
+let D,sel='USDC',fin=30,mode='guia',ps={k:'simbol',d:1};
+try{if(localStorage.getItem('kamino-mode')==='pro')mode='pro'}catch(e){}
 
 /* Gràfic de línies en SVG amb crosshair i tooltip */
 function chart(el,cfg){
@@ -295,6 +356,9 @@ function statics(){
   document.documentElement.lang=lang;document.title=T.doc;
   document.querySelectorAll('[data-t]').forEach(e=>{e.textContent=T[e.dataset.t]});
   document.querySelectorAll('#lang button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===lang));
+  document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
+  document.body.classList.toggle('pro',mode==='pro');
+  document.getElementById('how').innerHTML=T.how.map(h=>`<div><b>${esc(h[0])}</b><p>${h[1]}</p></div>`).join('');
 }
 function tabs(){
   const zona=Object.fromEntries(D.risc.map(r=>[r.simbol,r.zona_actual]));
@@ -316,6 +380,27 @@ function hero(){
     `<div class="read"><b>${pct(c.actual?c.actual[1]:null)}</b><span>${esc(R[3])}</span></div>`,
     `<div class="read"><b>${esc(r.dies_cobertura==null?'> 30':num(r.dies_cobertura,1))}</b><span>${esc(R[4])}</span></div>`,
     `<div class="read"><b>${cost?'+'+pct(cost.sensibilitat_5pp):'–'}</b><span>${esc(R[5])}</span></div>`].join('');
+}
+function verdict(){
+  const r=D.risc.find(x=>x.simbol===sel),c=D.corba[sel];
+  let t=(T.vz[r.zona_actual]||(s=>s))(sel);
+  if(c&&c.actual)t+=T.vRates(pct(c.actual[2]),pct(c.actual[1]));
+  t+=T.vCover(r.dies_cobertura==null?'> 30':num(r.dies_cobertura,1));
+  const v=document.getElementById('verdict');v.textContent=t;v.style.borderLeftColor=Z[r.zona_actual]||'var(--ink)';
+}
+function pro(){
+  document.getElementById('finPro').innerHTML=[7,30,90].map(n=>`<button aria-pressed="${n===fin}" data-f="${n}">${n} ${esc(T.days)}</button>`).join('');
+  const by=(a,k)=>Object.fromEntries(a.map(r=>[r.simbol,r]));
+  const R=by(D.risc),C=by(D.comparativa.filter(r=>r.finestra_dies===fin)),K=by(D.cost),L=by(D.colateral);
+  const cols=[['simbol',null],['zona',null],['u',1],['uo',1],['ut',1],['s',2],['b',2],['sm',2],['va',2],['ra','n2'],['pr',2],['sp',2],['lq','usd'],['lp',1],['dc','n1'],['ep','n0'],['he','n0'],['s5',2],['ltv',0],['ll',0],['ml',2],['md','n1']];
+  const zo={Normal:1,'Pressió':2,'Tensió':3,Esgotament:4};
+  let rows=D.reserves.map(x=>{const s=x.simbol,r=R[s]||{},c=C[s]||{},k=K[s]||{},l=L[s]||{},a=(D.corba[s]||{}).actual;
+    return{simbol:s,zona:r.zona_actual,u:r.utilitzacio,uo:r.u_optima,ut:r.u_tensio,s:a?a[2]:null,b:a?a[1]:null,sm:c.apy_supply_mitja,va:c.volatilitat_apy,ra:c.rendiment_ajustat_risc,pr:c.prima_risc_defi,sp:c.spread,lq:r.liquiditat_usd,lp:r.liquiditat_pct,dc:r.dies_cobertura,ep:c.episodis_tensio,he:c.hores_esgotament,s5:k.sensibilitat_5pp,ltv:r.ltv_maxim,ll:r.llindar_liquidacio,ml:l.marge_liquidacio,md:l.marge_en_desviacions}});
+  const val=r=>ps.k==='zona'?zo[r.zona]:r[ps.k];
+  rows.sort((a,b)=>{const x=val(a),y=val(b);if(x==null)return 1;if(y==null)return-1;return(typeof x==='string'?x.localeCompare(y):x-y)*ps.d});
+  const f=(v,t)=>v==null?'–':t==='usd'?usd(v):t==='n0'?num(v):t==='n1'?num(v,1):t==='n2'?num(v,2):pct(v,t);
+  document.getElementById('tPro').innerHTML='<thead><tr>'+cols.map(([k],i)=>`<th data-k="${k}"${ps.k===k?` aria-sort="${ps.d>0?'ascending':'descending'}"`:''}>${esc(T.pro[i])}</th>`).join('')+'</tr></thead><tbody>'+
+    rows.map(r=>`<tr class="${r.simbol===sel?'sel':''}">`+cols.map(([k,t])=>k==='simbol'?`<td><b>${esc(r.simbol)}</b></td>`:k==='zona'?`<td><span class="pill" style="background:${Z[r.zona]};${ink(r.zona)}">${esc(zn(r.zona))}</span></td>`:`<td>${f(r[k],t)}</td>`).join('')+'</tr>').join('')+'</tbody>';
 }
 function comparativa(){
   document.getElementById('finestra').innerHTML=[7,30,90].map(n=>`<button aria-pressed="${n===fin}" data-f="${n}">${n} ${esc(T.days)}</button>`).join('');
@@ -356,11 +441,15 @@ function conclusio(){
   document.getElementById('conclusio').textContent=T.concl(t,{s:b.simbol,v:pct(b.apy_supply_mitja)},{s:c.simbol,v:pct(c.marge_liquidacio)});
   document.getElementById('meta').textContent=T.meta(dataTxt(D.darrera_hora)+' '+D.darrera_hora.slice(11,16));
 }
-function render(){tabs();hero();comparativa();risc();borrower()}
+function render(){tabs();hero();verdict();pro();comparativa();risc();borrower()}
 function all(){statics();if(!D)return;conclusio();render();primaChart()}
 function fromHash(){const h=location.hash.slice(1).toLowerCase();const r=D.reserves.find(x=>x.simbol.toLowerCase()===h);if(r)sel=r.simbol}
 document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sel=b.dataset.s;history.replaceState(null,'','#'+sel.toLowerCase());render()});
-document.getElementById('finestra').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;fin=+b.dataset.f;comparativa()});
+const setFin=e=>{const b=e.target.closest('button');if(!b)return;fin=+b.dataset.f;comparativa();pro()};
+document.getElementById('finestra').addEventListener('click',setFin);
+document.getElementById('finPro').addEventListener('click',setFin);
+document.getElementById('tPro').addEventListener('click',e=>{const h=e.target.closest('th');if(!h)return;const k=h.dataset.k;ps=ps.k===k?{k,d:-ps.d}:{k,d:k==='simbol'?1:-1};pro()});
+document.getElementById('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;try{localStorage.setItem('kamino-mode',mode)}catch(err){}all()});
 document.getElementById('lang').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!I[b.dataset.l])return;lang=b.dataset.l;T=I[lang];try{localStorage.setItem('kamino-lang',lang)}catch(err){}all()});
 window.addEventListener('hashchange',()=>{if(!D)return;fromHash();render()});
 statics();
