@@ -4,3 +4,6 @@ data/raw/*
 __pycache__/
 .venv/
 *.pbix.bak
+
+# Documents i quadre de comandament: no van al repositori públic
+lliurables/
